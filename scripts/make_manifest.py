@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-make_manifest.py - Validate a freshly built PAD-US database, gzip it, and write
+make_manifest.py - Validate a freshly built PAD-US database and write
 the manifest.json that the Android app polls to decide whether to download.
 
 Fails (exit 1) if the database looks broken or suspiciously smaller than the
@@ -13,11 +13,9 @@ Usage:
 """
 import argparse
 import datetime
-import gzip
 import hashlib
 import json
 import os
-import shutil
 import sqlite3
 import sys
 
@@ -92,11 +90,6 @@ def main():
     conn.close()
 
     os.makedirs(args.out, exist_ok=True)
-    gz_name = DB_NAME + ".gz"
-    gz_path = os.path.join(args.out, gz_name)
-    with open(args.db, "rb") as src, gzip.open(gz_path, "wb", compresslevel=9) as dst:
-        shutil.copyfileobj(src, dst)
-
     now = datetime.datetime.now(datetime.timezone.utc)
     base = f"https://github.com/{args.repo}/releases"
     manifest = {
@@ -110,14 +103,10 @@ def main():
         "states": meta.get("states", "").split(","),
         "tolerance_deg": meta.get("tolerance_deg"),
         "files": {
-            "db_gz": {
-                "name": gz_name,
-                "url": f"{base}/download/{args.tag}/{gz_name}",
-                "size_bytes": os.path.getsize(gz_path),
-                "sha256": sha256_file(gz_path),
-            },
             "db": {
                 "name": DB_NAME,
+                "url": f"{base}/download/{args.tag}/{DB_NAME}",
+                "latest_url": f"{base}/latest/download/{DB_NAME}",
                 "size_bytes": os.path.getsize(args.db),
                 "sha256": sha256_file(args.db),
             },
