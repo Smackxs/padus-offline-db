@@ -1,0 +1,80 @@
+name: Monthly PAD-US database build
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: padus-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Set release tag
+        run: echo "TAG=data-$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+
+      - name: Build database
+        run: |
+          mkdir -p dist
+          python scripts/build_padus_parks_db.py \
+            --states OR WA CA ID NV \
+            -o dist/padus_parks_wilderness.db
+
+      - name: Validate and create manifest
+        run: |
+          python scripts/make_manifest.py \
+            --db dist/padus_parks_wilderness.db \
+            --out dist \
+            --tag "$TAG" \
+            --prev docs/manifest.json
+
+      - name: Publish release
+        run: |
+          FILES="dist/padus_parks_wilderness.db.gz dist/manifest.json"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" $FILES \
+              --title "PAD-US data $TAG" \
+              --notes "Automated monthly build of padus_parks_wilderness.db" \
+              --latest
+          fi
+
+      - name: Commit manifest (also keeps the schedule active)
+        run: |
+          mkdir -p docs
+          cp dist/manifest.json docs/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/manifest.json
+          git commit -m "Update manifest for $TAG" || echo "nothing to commit"
+          git push
+
+      - name: Prune old releases (keep newest 6)
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("data-"))]
+                  | sort_by(.createdAt) | reverse | .[6:] | .[].tagName' |
+          while read -r old; do
+            echo "Deleting $old"
+            gh release delete "$old" --yes --cleanup-tag
+          done
