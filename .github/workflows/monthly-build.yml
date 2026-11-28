@@ -1,123 +1,80 @@
-#!/usr/bin/env python3
-"""
-make_manifest.py - Validate a freshly built PAD-US database and write
-the manifest.json that the Android app polls to decide whether to download.
+name: Monthly PAD-US database build
 
-Fails (exit 1) if the database looks broken or suspiciously smaller than the
-previous release, so a bad monthly build never gets published.
+on:
+  schedule:
+    - cron: "0 6 1 * *"        # 06:00 UTC on the 1st of every month
+  workflow_dispatch:            # lets you run it by hand from the Actions tab
 
-Usage:
-  python scripts/make_manifest.py --db dist/padus_parks_wilderness.db \
-         --out dist --tag data-2026-12 --repo Smackxs/padus-offline-db \
-         --prev docs/manifest.json
-"""
-import argparse
-import datetime
-import hashlib
-import json
-import os
-import sqlite3
-import sys
+permissions:
+  contents: write               # create releases, commit docs/manifest.json
 
-REQUIRED_CLASSES = ["WILDERNESS", "NATIONAL_PARK", "STATE_PARK"]
-DB_NAME = "padus_parks_wilderness.db"
+concurrency:
+  group: padus-build
+  cancel-in-progress: false
 
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330        # the download is rate-limited and can be slow
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
 
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
+      - name: Install dependencies
+        run: pip install requests
 
-def content_hash(conn):
-    """Hash of the actual polygon data, independent of build timestamps."""
-    h = hashlib.sha256()
-    for oid, cls, geom in conn.execute(
-            "SELECT objectid, cls, geom FROM areas ORDER BY objectid"):
-        h.update(f"{oid}|{cls}|".encode())
-        h.update(geom.encode())
-    return h.hexdigest()
+      - name: Set release tag
+        run: echo "TAG=data-$(date -u +%Y-%m)" >> "$GITHUB_ENV"
 
+      - name: Build database
+        run: |
+          mkdir -p dist
+          python scripts/build_padus_parks_db.py \
+            --states OR WA CA ID NV \
+            -o dist/padus_parks_wilderness.db
 
-def fail(msg):
-    print(f"VALIDATION FAILED: {msg}", file=sys.stderr)
-    sys.exit(1)
+      - name: Validate and create manifest
+        run: |
+          python scripts/make_manifest.py \
+            --db dist/padus_parks_wilderness.db \
+            --out dist \
+            --tag "$TAG" \
+            --prev docs/manifest.json
 
+      - name: Publish release
+        run: |
+          FILES="dist/padus_parks_wilderness.db dist/manifest.json"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" $FILES \
+              --title "PAD-US data $TAG" \
+              --notes "Automated monthly build of padus_parks_wilderness.db" \
+              --latest
+          fi
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--db", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--tag", required=True, help="GitHub release tag, e.g. data-2026-12")
-    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"),
-                    help="owner/name (defaults to $GITHUB_REPOSITORY)")
-    ap.add_argument("--prev", help="previous manifest.json to compare against")
-    ap.add_argument("--min-ratio", type=float, default=0.8,
-                    help="fail if new row count < ratio * previous (default 0.8)")
-    args = ap.parse_args()
-    if not args.repo:
-        fail("no --repo and $GITHUB_REPOSITORY not set")
+      - name: Commit manifest (also keeps the schedule active)
+        run: |
+          mkdir -p docs
+          cp dist/manifest.json docs/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/manifest.json
+          git commit -m "Update manifest for $TAG" || echo "nothing to commit"
+          git push
 
-    conn = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
-
-    ok = conn.execute("PRAGMA integrity_check").fetchone()[0]
-    if ok != "ok":
-        fail(f"integrity_check returned {ok}")
-
-    n_areas = conn.execute("SELECT COUNT(*) FROM areas").fetchone()[0]
-    n_idx = conn.execute("SELECT COUNT(*) FROM areas_idx").fetchone()[0]
-    if n_areas == 0 or n_areas != n_idx:
-        fail(f"areas={n_areas}, areas_idx={n_idx}")
-
-    counts = dict(conn.execute("SELECT cls, COUNT(*) FROM areas GROUP BY cls"))
-    for cls in REQUIRED_CLASSES:
-        if counts.get(cls, 0) == 0:
-            fail(f"no rows for required class {cls}")
-
-    if args.prev and os.path.exists(args.prev):
-        try:
-            prev_total = json.load(open(args.prev))["total_rows"]
-            if n_areas < args.min_ratio * prev_total:
-                fail(f"row count dropped from {prev_total} to {n_areas} "
-                     f"(below {args.min_ratio:.0%}); refusing to publish")
-        except (KeyError, ValueError):
-            print("note: previous manifest unreadable; skipping comparison")
-
-    meta = dict(conn.execute("SELECT key, value FROM meta"))
-    chash = content_hash(conn)
-    conn.close()
-
-    os.makedirs(args.out, exist_ok=True)
-    now = datetime.datetime.now(datetime.timezone.utc)
-    base = f"https://github.com/{args.repo}/releases"
-    manifest = {
-        "schema_version": 1,
-        "dataset": "padus_parks_wilderness",
-        "version": now.strftime("%Y.%m"),
-        "built_utc": now.isoformat(timespec="seconds"),
-        "content_sha256": chash,           # the app compares THIS to decide to update
-        "total_rows": n_areas,
-        "row_counts": counts,
-        "states": meta.get("states", "").split(","),
-        "tolerance_deg": meta.get("tolerance_deg"),
-        "files": {
-            "db": {
-                "name": DB_NAME,
-                "url": f"{base}/download/{args.tag}/{DB_NAME}",
-                "latest_url": f"{base}/latest/download/{DB_NAME}",
-                "size_bytes": os.path.getsize(args.db),
-                "sha256": sha256_file(args.db),
-            },
-        },
-        "attribution": "USGS Gap Analysis Project, PAD-US (public domain)",
-    }
-    out_path = os.path.join(args.out, "manifest.json")
-    with open(out_path, "w") as f:
-        json.dump(manifest, f, indent=2)
-    print(json.dumps(manifest, indent=2))
-
-
-if __name__ == "__main__":
-    main()
+      - name: Prune old releases (keep newest 6)
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("data-"))]
+                  | sort_by(.createdAt) | reverse | .[6:] | .[].tagName' |
+          while read -r old; do
+            echo "Deleting $old"
+            gh release delete "$old" --yes --cleanup-tag
+          done
