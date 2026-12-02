@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "dataset": "padus_parks_wilderness",
-  "version": "2026.11",
-  "built_utc": "2026-11-28T19:51:04+00:00",
+  "version": "2026.12",
+  "built_utc": "2026-12-02T01:24:31+00:00",
   "content_sha256": "86a5ea40533717608503ba25c60e348c52a901ad2e4d23c000a681cf6be22037",
   "total_rows": 2343,
   "row_counts": {
@@ -21,10 +21,10 @@
   "files": {
     "db": {
       "name": "padus_parks_wilderness.db",
-      "url": "https://github.com/Smackxs/padus-offline-db/releases/download/data-2026-11/padus_parks_wilderness.db",
+      "url": "https://github.com/Smackxs/padus-offline-db/releases/download/data-2026-12/padus_parks_wilderness.db",
       "latest_url": "https://github.com/Smackxs/padus-offline-db/releases/latest/download/padus_parks_wilderness.db",
-      "size_bytes": 7622656,
-      "sha256": "bfabf3a7821775d91afc210287134225e6b02766bebdb248c51d3cb70a6dbd53"
+      "size_bytes": 7618560,
+      "sha256": "e53f68591847d7451311fc1c36a3ca0c01c6e1e4fbc04fd1cae28d05617d2c5a"
     }
   },
   "attribution": "USGS Gap Analysis Project, PAD-US (public domain)"
