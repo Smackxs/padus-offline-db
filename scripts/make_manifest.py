@@ -20,6 +20,8 @@ import sqlite3
 import sys
 
 REQUIRED_CLASSES = ["WILDERNESS", "NATIONAL_PARK", "STATE_PARK"]
+REQUIRED_STATES = ["OR", "WA", "CA", "ID", "NV", "AZ",
+                   "UT", "MT", "WY", "CO", "NM"]
 DB_NAME = "padus_parks_wilderness.db"
 
 
@@ -86,6 +88,9 @@ def main():
             print("note: previous manifest unreadable; skipping comparison")
 
     meta = dict(conn.execute("SELECT key, value FROM meta"))
+    missing = set(REQUIRED_STATES) - set(meta.get("states", "").split(","))
+    if missing:
+        fail(f"database was built without state(s) {sorted(missing)}")
     chash = content_hash(conn)
     conn.close()
 
