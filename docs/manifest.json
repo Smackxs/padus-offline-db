@@ -2,20 +2,26 @@
   "schema_version": 1,
   "dataset": "padus_parks_wilderness",
   "version": "2026.12",
-  "built_utc": "2026-12-02T01:24:31+00:00",
-  "content_sha256": "86a5ea40533717608503ba25c60e348c52a901ad2e4d23c000a681cf6be22037",
-  "total_rows": 2343,
+  "built_utc": "2026-12-12T18:09:53+00:00",
+  "content_sha256": "824448b5ab5b1d23bba321d25fe91ad87481997a6c7d0a47b882385171d4c04c",
+  "total_rows": 3399,
   "row_counts": {
-    "NATIONAL_PARK": 19,
-    "STATE_PARK": 1845,
-    "WILDERNESS": 479
+    "NATIONAL_PARK": 36,
+    "STATE_PARK": 2633,
+    "WILDERNESS": 730
   },
   "states": [
     "OR",
     "WA",
     "CA",
     "ID",
-    "NV"
+    "NV",
+    "AZ",
+    "UT",
+    "MT",
+    "WY",
+    "CO",
+    "NM"
   ],
   "tolerance_deg": "0.0002",
   "files": {
@@ -23,8 +29,8 @@
       "name": "padus_parks_wilderness.db",
       "url": "https://github.com/Smackxs/padus-offline-db/releases/download/data-2026-12/padus_parks_wilderness.db",
       "latest_url": "https://github.com/Smackxs/padus-offline-db/releases/latest/download/padus_parks_wilderness.db",
-      "size_bytes": 7618560,
-      "sha256": "e53f68591847d7451311fc1c36a3ca0c01c6e1e4fbc04fd1cae28d05617d2c5a"
+      "size_bytes": 10924032,
+      "sha256": "c066cab405266f22618b8af7a193cb15e654ca674eb62f5f6e608fc419d7c900"
     }
   },
   "attribution": "USGS Gap Analysis Project, PAD-US (public domain)"
