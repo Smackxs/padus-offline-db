@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p dist
           python scripts/build_padus_parks_db.py \
-            --states OR WA CA ID NV \
+            --states OR WA CA ID NV AZ UT MT WY CO NM \
             -o dist/padus_parks_wilderness.db
 
       - name: Validate and create manifest
