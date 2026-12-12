@@ -14,13 +14,13 @@ Two data sources:
 
   1) ONLINE (default): pages through the USGS PAD-US ArcGIS FeatureServer.
        pip install requests
-       python build_padus_parks_db.py --states OR WA CA ID NV -o padus_parks_wilderness.db
+       python build_padus_parks_db.py --states OR WA CA ID NV AZ UT MT WY CO NM -o padus_parks_wilderness.db
 
   2) LOCAL FILE: read the national PAD-US GeoPackage / File Geodatabase you
      downloaded from USGS (better for a one-off, no rate limits).
        pip install geopandas pyogrio shapely
        python build_padus_parks_db.py --from-file PADUS4_1_Geodatabase.gdb \
-              --layer <layer-name> --states OR WA CA ID NV -o padus_parks_wilderness.db
+              --layer <layer-name> --states OR WA CA ID NV AZ UT MT WY CO NM -o padus_parks_wilderness.db
      (omit --layer to list layer names)
 
 Schema
@@ -369,8 +369,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", default="padus_parks_wilderness.db")
-    ap.add_argument("--states", nargs="+", default=["OR", "WA", "CA", "ID", "NV"],
-                    choices=sorted(STATE_BBOX), help="default: OR WA CA ID NV")
+    ap.add_argument("--states", nargs="+", default=list(STATE_BBOX),
+                    choices=sorted(STATE_BBOX), help="default: all 11 western states")
     ap.add_argument("--tolerance", type=float, default=0.0002,
                     help="simplification tolerance in degrees (~22 m at 0.0002). "
                          "Larger = smaller file, rougher edges. Default 0.0002")
