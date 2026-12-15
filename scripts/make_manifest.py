@@ -21,7 +21,7 @@ import sys
 
 REQUIRED_CLASSES = ["WILDERNESS", "NATIONAL_PARK", "STATE_PARK"]
 REQUIRED_STATES = ["OR", "WA", "CA", "ID", "NV", "AZ",
-                   "UT", "MT", "WY", "CO", "NM"]
+                   "UT", "MT", "WY", "CO", "NM", "SD", "ND"]
 DB_NAME = "padus_parks_wilderness.db"
 
 
