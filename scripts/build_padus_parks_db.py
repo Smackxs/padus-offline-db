@@ -14,13 +14,13 @@ Two data sources:
 
   1) ONLINE (default): pages through the USGS PAD-US ArcGIS FeatureServer.
        pip install requests
-       python build_padus_parks_db.py --states OR WA CA ID NV AZ UT MT WY CO NM -o padus_parks_wilderness.db
+       python build_padus_parks_db.py --states OR WA CA ID NV AZ UT MT WY CO NM SD ND -o padus_parks_wilderness.db
 
   2) LOCAL FILE: read the national PAD-US GeoPackage / File Geodatabase you
      downloaded from USGS (better for a one-off, no rate limits).
        pip install geopandas pyogrio shapely
        python build_padus_parks_db.py --from-file PADUS4_1_Geodatabase.gdb \
-              --layer <layer-name> --states OR WA CA ID NV AZ UT MT WY CO NM -o padus_parks_wilderness.db
+              --layer <layer-name> --states OR WA CA ID NV AZ UT MT WY CO NM SD ND -o padus_parks_wilderness.db
      (omit --layer to list layer names)
 
 Schema
@@ -63,6 +63,8 @@ STATE_BBOX = {
     "WY": (-111.1, 40.95, -104.0, 45.05),
     "CO": (-109.1, 36.95, -102.0, 41.05),
     "NM": (-109.1, 31.3, -103.0, 37.05),
+    "SD": (-104.1, 42.45, -96.4, 45.98),
+    "ND": (-104.1, 45.9, -96.5, 49.05),
 }
 
 # Priority / draw order: restrictive designations on top.
@@ -77,10 +79,11 @@ CLASS_Z = {
 # state parks are mis-coded in PAD-US, e.g. Silver Falls SP (OR) is Des_Tp 'LP'
 # and Mang_Name 'CITY', but its owner is correctly 'SPR'.
 WHERE_ONLINE = ("Des_Tp IN ('NP','WA','SP','SF') "
-                "OR Own_Name = 'SPR' OR Mang_Name = 'SPR'")
+                "OR Own_Name = 'SPR' OR Mang_Name = 'SPR' "
+                "OR Unit_Nm LIKE '%State Park%'")
 
 
-def classify(des_tp, mang_name, own_name=None):
+def classify(des_tp, mang_name, own_name=None, unit_nm=None):
     des_tp = (des_tp or "").strip()
     mang_name = (mang_name or "").strip()
     own_name = (own_name or "").strip()
@@ -94,6 +97,8 @@ def classify(des_tp, mang_name, own_name=None):
         return "STATE_FOREST"
     if own_name == "SPR" or mang_name == "SPR":
         return "STATE_PARK"       # state park agency land with a missing/wrong Des_Tp
+    if "state park" in (unit_nm or "").lower():
+        return "STATE_PARK"       # park coded wrong, but named as a state park
     return None
 
 
@@ -156,7 +161,7 @@ def insert_features(conn, features):
         if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
             continue
         cls = classify(props.get("Des_Tp"), props.get("Mang_Name"),
-                       props.get("Own_Name"))
+                       props.get("Own_Name"), props.get("Unit_Nm"))
         if cls is None:
             continue
         objectid = props.get("OBJECTID", f.get("id"))
@@ -370,7 +375,7 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", default="padus_parks_wilderness.db")
     ap.add_argument("--states", nargs="+", default=list(STATE_BBOX),
-                    choices=sorted(STATE_BBOX), help="default: all 11 western states")
+                    choices=sorted(STATE_BBOX), help="default: all 13 states")
     ap.add_argument("--tolerance", type=float, default=0.0002,
                     help="simplification tolerance in degrees (~22 m at 0.0002). "
                          "Larger = smaller file, rougher edges. Default 0.0002")
